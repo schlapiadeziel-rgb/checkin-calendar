@@ -1,22 +1,40 @@
 name: Build Android APK
 on:
   workflow_dispatch:
+    inputs:
+      version_code:
+        description: Android version code
+        required: true
+        default: '1'
   push:
+    branches: [main]
     paths:
       - .github/workflows/build-android.yml
       - checkin-calendar-android-source.zip
 permissions:
   contents: read
+concurrency:
+  group: checkin-android-${{ inputs.version_code || '1' }}
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: windows-latest
+    outputs:
+      signed: ${{ steps.apk.outputs.signed }}
     steps:
       - uses: actions/checkout@v4
-      - name: Compile unsigned APK
+      - name: Build and verify APK
+        id: apk
         shell: pwsh
+        env:
+          CHECKIN_VERSION: ${{ inputs.version_code || '1' }}
+          CHECKIN_KEYSTORE: ${{ secrets.CHECKIN_KEYSTORE }}
+          CHECKIN_KEY_PASSWORD: ${{ secrets.CHECKIN_KEY_PASSWORD }}
         run: |
           $ErrorActionPreference = "Stop"
           $PSNativeCommandUseErrorActionPreference = $true
+          if ($env:CHECKIN_VERSION -cnotmatch '\A[1-9][0-9]{0,8}\z') { throw "Invalid Android version code" }
+          $version = [int]$env:CHECKIN_VERSION
           Expand-Archive checkin-calendar-android-source.zip project
           $sdk = $env:ANDROID_HOME
           $tools = Join-Path $sdk "build-tools/35.0.0"
@@ -28,15 +46,52 @@ jobs:
           Copy-Item project/icon-192.png res/drawable/calendar.png
           Copy-Item project/index.html,project/app.js,project/style.css,project/icon-192.png assets
           & "$tools/aapt2.exe" compile --dir res -o resources.zip
-          & "$tools/aapt2.exe" link -I $platform --manifest project/android/AndroidManifest.xml --version-code 1 --version-name 1.0 -A assets -o unsigned.apk resources.zip
-          & javac --release 8 -classpath $platform -d classes project/android/MainActivity.java
+          & "$tools/aapt2.exe" link -I $platform --manifest project/android/AndroidManifest.xml --version-code $version --version-name "1.$($version - 1)" -A assets -o unsigned.apk resources.zip
+          & javac -encoding UTF-8 --release 8 -classpath $platform -d classes project/android/MainActivity.java
           & jar --create --file classes.jar -C classes .
           & "$tools/d8.bat" --min-api 24 --lib $platform --output dex classes.jar
           $apk = [IO.Compression.ZipFile]::Open("$PWD/unsigned.apk", "Update")
           try { [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($apk, "$PWD/dex/classes.dex", "classes.dex") | Out-Null } finally { $apk.Dispose() }
-          & "$tools/zipalign.exe" -f -P 16 4 unsigned.apk bundle/checkin-calendar-unsigned.apk
-          Copy-Item "$tools/lib/apksigner.jar" bundle/
+          & "$tools/zipalign.exe" -f -P 16 4 unsigned.apk aligned.apk
+          if ($env:CHECKIN_KEYSTORE -and $env:CHECKIN_KEY_PASSWORD) {
+            $key = Join-Path $env:RUNNER_TEMP checkin.p12
+            try {
+              [IO.File]::WriteAllBytes($key, [Convert]::FromBase64String($env:CHECKIN_KEYSTORE))
+              & "$tools/apksigner.bat" sign --ks $key --ks-key-alias checkin --ks-pass env:CHECKIN_KEY_PASSWORD --v4-signing-enabled false --out bundle/checkin-calendar.apk aligned.apk
+              & "$tools/apksigner.bat" verify --verbose bundle/checkin-calendar.apk
+            } finally {
+              Remove-Item -LiteralPath $key -ErrorAction SilentlyContinue
+            }
+            "signed=true" >> $env:GITHUB_OUTPUT
+          } else {
+            Copy-Item aligned.apk bundle/checkin-calendar-unsigned.apk
+            "signed=false" >> $env:GITHUB_OUTPUT
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: android-build
           path: bundle/
+          if-no-files-found: error
+  release:
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.signed == 'true'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-build
+      - name: Publish signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECKIN_VERSION: ${{ inputs.version_code || '1' }}
+        run: |
+          tag="android-$CHECKIN_VERSION"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$tag is already published. Increase the version code for an update."
+            exit 0
+          fi
+          gh release create "$tag" checkin-calendar.apk --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "打卡日历 Android 1.$((CHECKIN_VERSION - 1))" \
+            --notes '支持 Android 7.0 及以上。打开 APK 安装，任务和打卡记录保存在设备上，日历可离线使用。'
