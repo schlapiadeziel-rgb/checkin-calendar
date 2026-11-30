@@ -1,8 +1,14 @@
-const cacheName = 'checkin-calendar-v1';
+// Change this version in the same commit as any change to a cached file.
+const cacheName = 'checkin-calendar-v2';
 const assets = ['./index.html', './app.js', './style.css', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event=>{
-  event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(assets)));
+  const requests = assets.map(asset=>new Request(new URL(asset, self.registration.scope), {cache:'reload'}));
+  event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(requests)));
+});
+
+self.addEventListener('message', event=>{
+  if(event.data?.type==='ACTIVATE_UPDATE') event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener('activate', event=>{
@@ -18,7 +24,7 @@ self.addEventListener('fetch', event=>{
   if(url.origin!==scope.origin || !url.pathname.startsWith(scope.pathname)) return;
   const relative = './'+url.pathname.slice(scope.pathname.length);
   if(event.request.mode==='navigate' && (relative==='./' || relative==='./index.html')){
-    event.respondWith(fetch(event.request).catch(()=>caches.open(cacheName).then(cache=>cache.match('./index.html'))));
+    event.respondWith(caches.open(cacheName).then(cache=>cache.match('./index.html')).then(response=>response || fetch(event.request)));
   }else if(assets.includes(relative)){
     event.respondWith(caches.open(cacheName).then(cache=>cache.match(relative)).then(response=>response || fetch(event.request)));
   }

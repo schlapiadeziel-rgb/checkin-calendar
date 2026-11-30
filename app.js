@@ -431,6 +431,64 @@ $('install').addEventListener('click', async ()=>{
   $('install').hidden = true;
   await prompt.prompt();
 });
+async function enableUpdates(){
+  const worker = navigator.serviceWorker;
+  const button = $('checkUpdate');
+  let hadController = Boolean(worker.controller);
+  let updating = false;
+  worker.addEventListener('controllerchange', ()=>{
+    if(hadController || updating) location.reload();
+    hadController = true;
+  });
+
+  const registration = await worker.register('./sw.js', {updateViaCache:'none'});
+  function showUpdate(){
+    if(!registration.waiting) return;
+    button.textContent = '立即更新';
+    button.disabled = false;
+    notifyUser('新版已下载，点击「立即更新」即可切换。');
+  }
+  function watchInstall(){
+    const installing = registration.installing;
+    if(!installing) return;
+    installing.addEventListener('statechange', ()=>{
+      if(installing.state==='installed' && worker.controller) showUpdate();
+    });
+  }
+  registration.addEventListener('updatefound', watchInstall);
+  watchInstall();
+  showUpdate();
+  button.hidden = false;
+  button.addEventListener('click', async ()=>{
+    button.disabled = true;
+    if(registration.waiting){
+      updating = true;
+      button.textContent = '正在切换…';
+      registration.waiting.postMessage({type:'ACTIVATE_UPDATE'});
+      return;
+    }
+    button.textContent = '正在检查…';
+    try{
+      await registration.update();
+      const installing = registration.installing;
+      if(installing && !['installed','redundant'].includes(installing.state)){
+        await new Promise(resolve=>{
+          installing.addEventListener('statechange', ()=>{
+            if(['installed','redundant'].includes(installing.state)) resolve();
+          });
+        });
+      }
+      if(registration.waiting) showUpdate();
+      else notifyUser(installing?.state==='redundant' ? '新版下载失败，请稍后重试。' : '当前已是最新版。');
+    }catch{
+      notifyUser('暂时无法检查更新，请联网后重试。');
+    }finally{
+      button.textContent = registration.waiting ? '立即更新' : '检查更新';
+      button.disabled = false;
+    }
+  });
+}
+
 if('serviceWorker' in navigator && location.protocol !== 'file:'){
-  navigator.serviceWorker.register('./sw.js').catch(()=>notifyUser('离线缓存暂时无法启用。'));
+  enableUpdates().catch(()=>notifyUser('离线缓存和应用更新暂时无法启用。'));
 }
