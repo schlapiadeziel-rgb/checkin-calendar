@@ -1,0 +1,28 @@
+name: Publish Android 1.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/release-assets/android-1/checkin-calendar.apk', '.github/workflows/publish-android-1.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: checkin-android-1-release
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk=.github/release-assets/android-1/checkin-calendar.apk
+          echo "8c11398b3177f4a3188463d0d7fd9fa8b32ce34490f5864b2156b740e9a0fd69  $apk" | sha256sum --check
+          if gh release view android-1 >/dev/null 2>&1; then
+            echo 'android-1 already exists.'
+            exit 0
+          fi
+          gh release create android-1 "$apk" --target "$GITHUB_SHA" \
+            --title '打卡日历 Android 1.0' \
+            --notes '支持 Android 7.0 及以上。下载安装后可离线记录每日任务和打卡进度，支持 JSON 备份与恢复。'

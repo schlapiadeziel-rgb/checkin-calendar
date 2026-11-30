@@ -2,6 +2,10 @@
 
 用月历记录每天的习惯。点选日期可添加从当天开始重复的任务、完成打卡，或移除该日及之后的任务。日期格会显示当天的完成进度。
 
+## 下载 Android App
+
+[打卡日历 Android 1.0 APK](https://github.com/schlapiadeziel-rgb/checkin-calendar/releases/download/android-1/checkin-calendar.apk)（Android 7.0 及以上）。
+
 ## 安装和离线使用
 
 从 HTTPS 地址打开。Chrome 或 Edge 可用应用内的「安装」或浏览器菜单安装。iPhone 上使用 Safari 的「分享 → 添加到主屏幕」。首次联网打开并完成缓存后，可以离线使用。
