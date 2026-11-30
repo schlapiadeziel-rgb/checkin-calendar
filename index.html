@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>打卡日历</title>
+<meta name="theme-color" content="#eef3fa">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="icon" href="./icon-192.png">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+<!-- 主界面 -->
+<div id="app">
+  <header>
+    <div class="app-head"><h1>打卡日历</h1><div class="toolbar">
+      <button id="goToday">今天</button><button id="exportData">导出</button>
+      <button id="importData">导入</button><button id="install" hidden>安装</button>
+      <input id="backupFile" type="file" accept=".json,application/json" hidden>
+    </div></div>
+    <div class="month-bar">
+      <button class="nav-btn" id="prevMonth" aria-label="上个月">‹</button>
+      <div class="month-picker">
+        <select id="yearSel" aria-label="年份"></select>
+        <select id="monthSel" aria-label="月份"></select>
+      </div>
+      <button class="nav-btn" id="nextMonth" aria-label="下个月">›</button>
+    </div>
+  </header>
+
+  <div class="week-head">
+    <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+  </div>
+  <div class="calendar" id="calendar"></div><p id="notice" role="status" hidden></p>
+</div>
+
+<!-- 日期详情弹层 -->
+<div class="mask" id="dayMask"></div>
+<div class="sheet" id="daySheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="sheet-handle"></div>
+  <div class="sheet-head">
+    <h3 id="sheetTitle"></h3>
+    <button class="close" id="sheetClose" aria-label="关闭日期详情">✕</button>
+  </div>
+  <div class="task-list" id="taskList"></div>
+  <button class="add-btn" id="addTaskBtn">＋ 添加</button>
+</div>
+
+<!-- 新增任务对话框 -->
+<div class="dialog" id="addDialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
+  <div class="dialog-card">
+    <h4 id="dialogTitle">添加任务</h4>
+    <input type="text" id="taskInput" aria-label="任务名称" placeholder="例如：早起、跑步、背单词" maxlength="20">
+    <div class="palette" id="palette"></div>
+    <div class="dialog-actions">
+      <button class="btn-cancel" id="dialogCancel">取消</button>
+      <button class="btn-save" id="dialogSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 删除确认对话框 -->
+<div class="dialog" id="delDialog" role="dialog" aria-modal="true" aria-labelledby="deleteTitle">
+  <div class="dialog-card">
+    <h4 id="deleteTitle">删除任务</h4>
+    <p class="del-desc">这条任务要怎么删除？</p>
+    <div class="dialog-actions col">
+      <button class="btn-del-one" id="delToday">仅删除所选日期的任务</button>
+      <button class="btn-del-all" id="delFuture">删除所选日期及以后的任务</button>
+      <button class="btn-cancel" id="delCancel">取消</button>
+    </div>
+  </div>
+</div>
+
+<script src="./app.js" defer></script>
+</body>
+</html>
