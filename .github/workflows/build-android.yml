@@ -1,0 +1,42 @@
+name: Build Android APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/build-android.yml
+      - checkin-calendar-android-source.zip
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile unsigned APK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          Expand-Archive checkin-calendar-android-source.zip project
+          $sdk = $env:ANDROID_HOME
+          $tools = Join-Path $sdk "build-tools/35.0.0"
+          $platform = Join-Path $sdk "platforms/android-35/android.jar"
+          if (!(Test-Path $platform) -or !(Test-Path $tools)) {
+            & (Join-Path $sdk "cmdline-tools/latest/bin/sdkmanager.bat") "platforms;android-35" "build-tools;35.0.0"
+          }
+          New-Item -ItemType Directory -Force res/drawable,classes,dex,assets,bundle | Out-Null
+          Copy-Item project/icon-192.png res/drawable/calendar.png
+          Copy-Item project/index.html,project/app.js,project/style.css,project/icon-192.png assets
+          & "$tools/aapt2.exe" compile --dir res -o resources.zip
+          & "$tools/aapt2.exe" link -I $platform --manifest project/android/AndroidManifest.xml --version-code 1 --version-name 1.0 -A assets -o unsigned.apk resources.zip
+          & javac --release 8 -classpath $platform -d classes project/android/MainActivity.java
+          & jar --create --file classes.jar -C classes .
+          & "$tools/d8.bat" --min-api 24 --lib $platform --output dex classes.jar
+          $apk = [IO.Compression.ZipFile]::Open("$PWD/unsigned.apk", "Update")
+          try { [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($apk, "$PWD/dex/classes.dex", "classes.dex") | Out-Null } finally { $apk.Dispose() }
+          & "$tools/zipalign.exe" -f -P 16 4 unsigned.apk bundle/checkin-calendar-unsigned.apk
+          Copy-Item "$tools/lib/apksigner.jar" bundle/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-build
+          path: bundle/
